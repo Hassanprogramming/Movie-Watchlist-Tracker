@@ -1,0 +1,16 @@
+__pycache__/
+
+
+# Environments
+# .env
+.venv
+env/
+venv/
+
+# pycharm
+.idea/
+# vscode
+.vscode/
+
+# operating system
+.DS_Store
