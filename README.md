@@ -26,6 +26,25 @@ A fully asynchronous FastAPI backend for managing movies, watchlists, and user m
 
 ```
 src/
+|
+├── common/
+│   ├── database/
+│   │   ├── base.py/
+|   |   |__ session.py
+|   |   |
+│   │   └── database.py/
+│   │
+│   ├── exceptions/
+│   │   ├── auth_exceptions.py
+│   │   └── bae.py
+│   │   └── handlers.py
+│   │   └── movie_exceptions.py
+│   └── security/
+│       └── dependencies.py
+│       └── jwt.py
+│       └── password.py
+│       └── permissions.py
+|
 ├── configs/                    # DI Container & Config
 │   ├── containers.py          # Dependency injection setup
 │   ├── dispatcher.py          # FastAPI app creation
@@ -42,7 +61,11 @@ src/
 │   │   └── auth_logic.py
 │   └── movie/
 │       └── movie_logic.py
+├── mappers/
+│   ├── movie_mappers.py
 │
+|___ scripts/ seed_roles.py
+|
 ├── models/
 │   ├── dtos/                 # Data Transfer Objects
 │   │   ├── auth/
@@ -78,7 +101,7 @@ manage.py                     # Entry point
 1. Clone the repository:
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/Hassanprogramming/Movie-Watchlist-Tracker.git
 cd movie_watchlist_tracker
 ````
 
@@ -103,6 +126,26 @@ export JWT_SECRET="your_jwt_secret_here"
 export JWT_ALGORITHM="HS256"
 ```
 
+# the .env example
+```
+APP_NAME=Movie Watchlist API
+APP_VERSION=1.0.0
+APP_ENV=development
+
+HOST=0.0.0.0
+PORT=8000
+
+DEBUG=false
+
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost/movie_db
+
+JWT_SECRET=your_jwt_secret_here
+JWT_ALGORITHM=HS256
+JWT_EXPIRE_MINUTES=60
+
+REDIS_URL=redis://localhost:6379/0
+```
+
 ---
 
 ## 🛠 Database Setup
@@ -119,7 +162,7 @@ CREATE DATABASE movie_db;
 alembic upgrade head
 ```
 
-3. Seed roles and permissions:
+3. Seed roles and permissions (didn't completely setup the RBAC):
 
 ```bash
 python -m src.scripts.seed_roles
@@ -132,11 +175,15 @@ python -m src.scripts.seed_roles
 ```bash
 uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
 ```
+## 🚀 Running the App with docker / docker compose
+```bash
+docker compose build
 
+docker compose up -d
+```
 API docs:
 
 * OpenAPI: [http://localhost:8000/docs](http://localhost:8000/docs)
-* ReDoc: [http://localhost:8000/redoc](http://localhost:8000/redoc)
 
 ---
 
@@ -154,14 +201,22 @@ API docs:
 
 | Method | Path                        | Description                            |
 | ------ | --------------------------- | -------------------------------------- |
-| POST   | `/movies/`                  | Create a new movie                     |
-| GET    | `/movies/`                  | List movies (filtered by status/genre) |
-| GET    | `/movies/{movie_id}`        | Get a single movie                     |
-| PUT    | `/movies/{movie_id}`        | Update movie                           |
-| PATCH  | `/movies/{movie_id}/status` | Update movie status                    |
-| PATCH  | `/movies/{movie_id}/rating` | Rate a movie                           |
-| DELETE | `/movies/{movie_id}`        | Delete a movie                         |
-| GET    | `/movies/stats`             | Get movie statistics for current user  |
+| POST   | `/controllers/movie/v1/`                  | Create a new movie                     |
+| GET    | `/controllers/movie/v1/`                  | List movies (filtered by status/genre) |
+| GET    | `/controllers/movie/v1/{movie_id}`        | Get a single movie                     |
+| PUT    | `/controllers/movie/v1/{movie_id}`        | Update movie                           |
+| PATCH  | `/controllers/movie/v1/{movie_id}/status` | Update movie status                    |
+| PATCH  | `/controllers/movie/v1/{movie_id}/rating` | Rate a movie                           |
+| DELETE | `/controllers/movie/v1/{movie_id}`        | Delete a movie                         |
+| GET    | `/controllers/movie/v1/stats`             | Get movie statistics for current user  |
+
+### auth
+```
+POST /controllers/auth/v1/register   - ثبت‌نام
+POST /controllers/auth/v1/login       - لاگین (دریافت tokens)
+POST /controllers/auth/v1/refresh     - تمدید access token
+GET  /controllers/auth/v1/me          - اطلاعات کاربر
+```
 
 ---
 
@@ -171,7 +226,7 @@ API docs:
 
 * `id`, `username`, `email`, `password`
 * `movies` relationship (eager-loaded)
-* Role relationship for RBAC
+* Role relationship for RBAC (didn't completely implement)
 
 ### MovieEntity
 
@@ -191,40 +246,39 @@ API docs:
 ### Create a movie
 
 ```bash
-POST /movies/
+POST /controllers/movie/v1/
 Authorization: Bearer <token>
 Content-Type: application/json
 
 {
   "title": "Inception",
   "genre": "Sci-Fi",
-  "status": "WATCHING"
 }
 ```
 
 ### Filter movies
 
 ```bash
-GET /movies/?status=WATCHED&genre=Sci-Fi
+GET /controllers/movie/v1/?status=WATCHED&genre=Sci-Fi
 Authorization: Bearer <token>
 ```
 
 ### Update movie status
 
 ```bash
-PATCH /movies/{movie_id}/status
+PATCH /controllers/movie/v1/{movie_id}/status
 Authorization: Bearer <token>
 Content-Type: application/json
 
 {
-  "status": "COMPLETED"
+  "status": "watched"
 }
 ```
 
 ### Rate a movie
 
 ```bash
-PATCH /movies/{movie_id}/rating
+PATCH /controllers/movie/v1/{movie_id}/rating
 Authorization: Bearer <token>
 Content-Type: application/json
 
@@ -237,32 +291,10 @@ Content-Type: application/json
 
 ## 🧪 Testing
 
-1. Set up a test database: `DATABASE_URL_TEST`
+1. Set up a test database: `DATABASE_URL_TEST` (the test database implemented inside the confest in root project)
 2. Run tests:
 
 ```bash
-pytest tests/ -v
+pytest features/ --asyncio-mode=auto -v
 ```
-
----
-
-## ✅ Best Practices
-
-* Async queries with `AsyncSession`
-* Eager-loading relationships to avoid N+1 queries (`joinedload`)
-* Repository pattern for separation of concerns
-* DI container for logic injection
-* JWT authentication for security
-* Proper indexing for efficient filters
-
----
-
-## 🔮 Future Enhancements
-
-* Pagination on movie lists
-* Admin endpoints for roles/permissions management
-* Movie recommendations and watch history
-* Dockerized deployment
-* Background tasks with Celery for notifications
-
 ---
